@@ -90,6 +90,8 @@
 - **Admin panel visual pass:** admin remains functional and on its own compact style; it was not migrated to the public design tokens beyond keeping it working.
 
 ## 5. Duplicate-order protection (idempotency key)
+
+> History note: commit `974096f` (storefront UI redesign) also contains part of step 4 — the `lib/db.js` and `lib/orders.js` idempotency changes; the remaining step 4 changes (`CHANGES.md`, `components/OrderForm.jsx`, `tests/orders.test.js`) were committed separately in `c407ed8`.
 - `lib/db.js`: added unique partial index `orders_idempotency_key_idx` on `{ idempotencyKey: 1 }` with `partialFilterExpression: { idempotencyKey: { $type: 'string' } }`, so existing orders without a key remain valid.
 - `lib/orders.js`: requires and validates `idempotencyKey` (16–64 chars, `[A-Za-z0-9_-]`); stores a SHA-256 fingerprint of the normalized request; duplicate-key (`11000`) errors are resolved via lookup — same fingerprint returns the original order with `{ ok:true, order }`, different fingerprint returns 409; no check-then-insert.
 - `components/OrderForm.jsx`: generates one key per submission/retry, reuses it after failed attempts, resets on success or any cart/details change; sends `idempotencyKey`; submit button is disabled while sending and duplicate concurrent submits are blocked with a ref guard.
