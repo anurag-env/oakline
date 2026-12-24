@@ -1,10 +1,18 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Button from './ui/Button.jsx';
 import Field from './ui/Field.jsx';
 
 const PHONE_RE = /^\+?\d[\d\s-]{6,19}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function makeKey() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  const b = new Uint8Array(16);
+  if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(b);
+  else for (let i = 0; i < b.length; i++) b[i] = Math.floor(Math.random() * 256);
+  return Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
+}
 
 function validate(kind, v) {
   const e = {};
@@ -44,6 +52,28 @@ export default function OrderForm({ kind, lines, send, done, options, summary })
   const [state, setState] = useState('idle');
   const [serverError, setServerError] = useState('');
   const formRef = useRef(null);
+  const keyRef = useRef(null);
+  const signatureRef = useRef('');
+  const busyRef = useRef(false);
+  const signature = JSON.stringify({
+    kind,
+    lines: kind === 'order' ? (lines || []).map(l => [l.id, l.qty]) : [],
+    name: values.name.trim(),
+    phone: values.phone.trim(),
+    email: values.email.trim(),
+    address: values.address.trim(),
+    message: values.message.trim(),
+    date: values.date,
+    service: values.service,
+  });
+
+  // Any change to cart or details starts a fresh idempotency key; retries keep the current one.
+  useEffect(() => {
+    if (signatureRef.current && signatureRef.current !== signature) {
+      keyRef.current = null;
+      signatureRef.current = '';
+    }
+  }, [signature]);
 
   const set = key => e => {
     const value = e.target.value;
@@ -61,6 +91,12 @@ export default function OrderForm({ kind, lines, send, done, options, summary })
       formRef.current?.querySelector(`#${kind}-${firstInvalid}`)?.focus();
       return;
     }
+    if (busyRef.current) return;
+    if (!keyRef.current || signatureRef.current !== signature) {
+      keyRef.current = makeKey();
+      signatureRef.current = signature;
+    }
+    busyRef.current = true;
     setState('busy');
     try {
       const payload = {
@@ -72,13 +108,18 @@ export default function OrderForm({ kind, lines, send, done, options, summary })
         date: values.date,
         website: values.website,
         type: kind === 'order' ? 'order' : 'enquiry',
+        idempotencyKey: keyRef.current,
       };
       if (kind === 'book' && values.service) payload.message = `${values.service}. ${payload.message}`.trim();
       if (kind === 'order') payload.lines = lines?.map(l => ({ id: l.id, qty: l.qty }));
       await send(payload);
+      busyRef.current = false;
+      keyRef.current = null;
+      signatureRef.current = '';
       setState('ok');
       done?.();
     } catch (x) {
+      busyRef.current = false;
       setState('idle');
       setServerError(x.message || 'Something went wrong. Please try again.');
     }

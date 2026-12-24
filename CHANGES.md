@@ -69,7 +69,7 @@
 - **Images/alt:** every `<img>` has alt (`item.name`, `About {name}`, `Gallery photo N`, hero tagline/name); placeholders are labelled `role="img"` illustrations; fixed aspect ratios prevent layout shift. `lib/slots.js` dimensions now match rendered ratios (hero 1600×1200, items 1200×900, about 1600×1200, gallery 1200×1200); removed unused "Wide banner" slot.
 - **A11y:** skip link (first Tab stop, instantly visible, focuses `<main>` + scrolls top); `aria-current` on nav/cart; labelled qty/cart buttons; toast always mounted `role="status" aria-live="polite"`; decorative SVG icons `aria-hidden`; focus moves to `<main>` on route change only (not initial load); all interactive targets ≥ 24 px (logo 44 px, footer links 44 px).
 - **Lenis:** route changes resolve at top (`immediate`), anchor clicks smooth-scroll with focus transfer, reduced-motion users get native scrolling with no Lenis instance (`html` class verified empty under emulated `prefers-reduced-motion: reduce`).
-- **Forms:** validation messages: empty required name/phone/address, phone pattern identical to server (`^[+\d][\d\s-]{6,}$`), optional email format checked; first invalid field focused; errors cleared on edit; server errors shown in `role="alert"`; success panels confirmed.
+- **Forms:** validation messages: empty required name/phone/address, phone rules match the server (7–15 digits, optional leading `+`, spaces/`-`, max 20 chars), optional email format and all max lengths checked; first invalid field focused; errors cleared on edit; server errors shown in `role="alert"`; success panels confirmed.
 
 ### Dependency added
 - `lenis@1.3.32` (`package.json`, `package-lock.json`): requested smooth-scroll library; no other libraries added. Built-in browser APIs used for everything else.
@@ -85,6 +85,12 @@
 - **Real content and photos:** upload actual product, hero, about and gallery photos via `/admin` (currently the site correctly shows built-in placeholder illustrations). Real contact details (phone/email/address/WhatsApp) also still need to be entered in `/admin` — until then those rows are hidden from customers.
 - **Image pipeline:** `/api/img/[id]` serves the original upload (up to 4 MB) directly; no resized variants, thumbnails, WebP/AVIF conversion, or `srcset`. Add server-side resizing/CDN and return `width`/`height` metadata to eliminate any remaining overhead.
 - **Image alt editor:** alt text is currently derived from product name / section name. Add per-image alt text (and caption) fields in the content schema (`lib/content.js` clean + admin Images tab) if editors need custom alt.
-- **Order API hardening:** validate email syntax server-side, consider stricter rate-limit storage (the in-memory `Map` in `lib/auth.js` grows unbounded in a long-running process), and add spam/abuse handling beyond the honeypot if traffic grows.
+- **Remaining API hardening:** rate limiting is an in-memory `Map` (`lib/auth.js`) that never prunes keys in a long-running process; add persistent/distributed limiting and extra spam protection beyond the honeypot if traffic grows. Email format and strict order validation are now enforced server-side in `lib/orders.js`.
 - **Policies/payments (pre-existing README caveats):** no privacy/terms pages and no online payment gateway (pay on delivery only) — out of scope for UI work, still to add before real customers.
 - **Admin panel visual pass:** admin remains functional and on its own compact style; it was not migrated to the public design tokens beyond keeping it working.
+
+## 5. Duplicate-order protection (idempotency key)
+- `lib/db.js`: added unique partial index `orders_idempotency_key_idx` on `{ idempotencyKey: 1 }` with `partialFilterExpression: { idempotencyKey: { $type: 'string' } }`, so existing orders without a key remain valid.
+- `lib/orders.js`: requires and validates `idempotencyKey` (16–64 chars, `[A-Za-z0-9_-]`); stores a SHA-256 fingerprint of the normalized request; duplicate-key (`11000`) errors are resolved via lookup — same fingerprint returns the original order with `{ ok:true, order }`, different fingerprint returns 409; no check-then-insert.
+- `components/OrderForm.jsx`: generates one key per submission/retry, reuses it after failed attempts, resets on success or any cart/details change; sends `idempotencyKey`; submit button is disabled while sending and duplicate concurrent submits are blocked with a ref guard.
+- `tests/orders.test.js`: added invalid-key, retry-original, 409-conflict, parallel-request, old-orders-without-key tests; updated index assertions.

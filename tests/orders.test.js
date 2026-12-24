@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { MongoClient } from 'mongodb';
+import { randomUUID } from 'node:crypto';
 
 // Tests must never touch the live database. Load local env, then force a test DB name.
 function loadEnv(file) {
@@ -62,6 +63,7 @@ test('order prices and totals come from the stored catalogue, not the request', 
     address: '1 Test Street',
     lines: [{ id: 'i1', qty: 2, price: 1 }],
     total: 2,
+    idempotencyKey: randomUUID(),
   });
   assert.equal(r.ok, true);
 
@@ -83,6 +85,7 @@ test('reachable database with no content document uses seed content for admin an
     phone: '+91 98765 43210',
     address: '1 Test Street',
     lines: [{ id: 'i1', qty: 1 }],
+    idempotencyKey: randomUUID(),
   });
   assert.equal(r.ok, true);
   const saved = await db.collection('orders').findOne({});
@@ -101,6 +104,7 @@ test('order fails closed when the database is not configured', async () => {
         phone: '+91 98765 43210',
         address: '1 Test Street',
         lines: [{ id: 'i1', qty: 1 }],
+        idempotencyKey: randomUUID(),
       }),
       e => e instanceof OrderError && e.status === 503,
     );
@@ -130,6 +134,7 @@ const validOrder = () => ({
   phone: '+91 98765 43210',
   address: '1 Test Street',
   lines: [{ id: 'i1', qty: 1 }],
+  idempotencyKey: randomUUID(),
 });
 
 test('duplicate item IDs are merged and quantities capped at 99', async () => {
@@ -201,6 +206,7 @@ test('valid enquiry is stored without lines or address requirement', async () =>
     email: 'test@example.com',
     date: '2026-12-31',
     message: 'Do you deliver on weekends?',
+    idempotencyKey: randomUUID(),
   });
   assert.equal(r.ok, true);
   const saved = await db.collection('orders').findOne({});
@@ -212,7 +218,7 @@ test('valid enquiry is stored without lines or address requirement', async () =>
 });
 
 test('enquiry rejects invalid date and email', async () => {
-  const base = { type: 'enquiry', name: 'Test Enquirer', phone: '9876543210' };
+  const base = { type: 'enquiry', name: 'Test Enquirer', phone: '9876543210', idempotencyKey: randomUUID() };
   await assert.rejects(createOrder({ ...base, date: '31-12-2026' }), e => e instanceof OrderError && e.status === 400);
   await assert.rejects(createOrder({ ...base, email: 'bad@' }), e => e instanceof OrderError && e.status === 400);
 });
@@ -226,6 +232,9 @@ test('order listing indexes are created idempotently', async () => {
   const byName = Object.fromEntries(first.map(i => [i.name, i]));
   assert.deepEqual(byName.orders_at_idx.key, { at: -1 });
   assert.deepEqual(byName.orders_status_at_idx.key, { status: 1, at: -1 });
+  assert.deepEqual(byName.orders_idempotency_key_idx.key, { idempotencyKey: 1 });
+  assert.equal(byName.orders_idempotency_key_idx.unique, true);
+  assert.deepEqual(byName.orders_idempotency_key_idx.partialFilterExpression, { idempotencyKey: { $type: 'string' } });
   await ensureOrderIndexes();
   const second = await db.collection('orders').indexes();
   assert.equal(second.length, first.length);
@@ -264,4 +273,65 @@ test('listOrders returns stored orders newest first', async () => {
   assert.equal(orders.length, 2);
   assert.equal(orders[0].name, 'Test Buyer');
   assert.equal(orders[1].name, 'Old');
+});
+
+
+test('rejects missing or invalid idempotency keys with 400', async () => {
+  await insertSeedContent();
+  const cases = [undefined, '', 'short', 'has spaces!!!!!!!!', 'a'.repeat(65), 123];
+  for (const key of cases) {
+    await assert.rejects(
+      createOrder({ ...validOrder(), idempotencyKey: key }),
+      e => e instanceof OrderError && e.status === 400 && e.message.toLowerCase().includes('key'),
+      String(key),
+    );
+  }
+  assert.equal(await db.collection('orders').countDocuments(), 0);
+});
+
+test('retrying the same idempotency key returns the original order without duplicates', async () => {
+  await insertSeedContent();
+  const payload = { ...validOrder(), idempotencyKey: randomUUID() };
+  const first = await createOrder(payload);
+  assert.equal(first.ok, true);
+  assert.ok(first.order.id);
+
+  // Catalogue price changing must not alter the idempotent retry result.
+  await db.collection('content').updateOne({ _id: 'main' }, { $set: { 'items.0.price': 9999 } });
+  const second = await createOrder(payload);
+  assert.equal(second.ok, true);
+  assert.equal(second.order.id, first.order.id);
+  assert.equal(second.order.total, first.order.total);
+  assert.equal(await db.collection('orders').countDocuments(), 1);
+});
+
+test('same idempotency key with different details returns 409', async () => {
+  await insertSeedContent();
+  const payload = { ...validOrder(), idempotencyKey: randomUUID() };
+  await createOrder(payload);
+  await assert.rejects(createOrder({ ...payload, name: 'Other Person' }),
+    e => e instanceof OrderError && e.status === 409);
+  await assert.rejects(createOrder({ ...payload, lines: [{ id: 'i1', qty: 2 }] }),
+    e => e instanceof OrderError && e.status === 409);
+  assert.equal(await db.collection('orders').countDocuments(), 1);
+  assert.equal((await db.collection('orders').findOne({})).name, 'Test Buyer');
+});
+
+test('parallel requests with the same key both succeed and store one order', async () => {
+  await insertSeedContent();
+  const payload = { ...validOrder(), idempotencyKey: randomUUID() };
+  const [a, b] = await Promise.all([createOrder(payload), createOrder(payload)]);
+  assert.equal(a.ok, true);
+  assert.equal(b.ok, true);
+  assert.equal(a.order.id, b.order.id);
+  assert.equal(await db.collection('orders').countDocuments(), 1);
+});
+
+test('old orders without an idempotency key remain valid with the partial unique index', async () => {
+  await insertSeedContent();
+  await ensureOrderIndexes();
+  await db.collection('orders').insertOne({ type: 'order', name: 'Old 1', phone: '9876543210', status: 'new', at: new Date() });
+  await db.collection('orders').insertOne({ type: 'order', name: 'Old 2', phone: '9876543210', status: 'new', at: new Date() });
+  await createOrder(validOrder());
+  assert.equal(await db.collection('orders').countDocuments(), 3);
 });
