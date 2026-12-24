@@ -134,3 +134,11 @@
 - **Text contrast brightened:** darkened `--muted` to `#3d332c` (used for body leads, descriptions, helper text) and brightened footer text colours (tagline/contact/links/copy to 92–94% cream, copyright to 86%); footer column headings use brand-300 `#f5b79a` at 11.52px on ink (contrast > 10:1).
 - **FAQ count:** added two more factual questions ("Can I change my order before placing it?", "What happens after I place an order?") — 10 FAQs total shared across home, contact, item and `/faqs`.
 - **Verification:** `npm run build` passes; new routes return 200 with correct titles/metadata; 360/1440 checks show no overflow, 10 FAQ details on `/faqs`, 3 footer groups with all new links, indicator at expected link positions after navigation, and no console errors.
+
+## 9. Rate limiting (MongoDB TTL collection)
+- `lib/rate-limit.js`: fixed-window limiter stored in MongoDB `rate_limits` collection with TTL index `rate_limits_ttl_idx` on `{ expiresAt: 1 }` (`expireAfterSeconds: 0`). Counts use an atomic `findOneAndUpdate` `$inc` upsert (with one retry on concurrent upsert duplicate-key), keyed by limiter name + client IP + time bucket.
+- Client IP: verified Vercel docs (request-headers, last updated Nov 20 2026) — Vercel overwrites `x-forwarded-for` with the public client IP and does not forward external IPs; `x-vercel-forwarded-for` is identical and survives a proxy in front of Vercel. Logic prefers `x-vercel-forwarded-for`, falls back to the first `x-forwarded-for` hop, sanitizes to IP characters, else `local`.
+- Applied to `POST /api/login` (10/10 min), `POST /api/orders` (20/10 min), `POST /api/upload` (20/10 min, admin-only). Rejections return 429 with `Retry-After` seconds.
+- Removed the in-memory `Map` limiter from `lib/auth.js`.
+- Failure policy: **fail closed**. If the limiter's DB call fails, return 503 `Service temporarily unavailable. Please try again.` instead of allowing unlimited login attempts/orders/uploads — avoids bypassing brute-force/spam protection during a limiter outage; orders/uploads already require the same database, so availability is not meaningfully reduced. Trade-off documented here: a limiter-only outage blocks submissions rather than silently failing open.
+- `tests/rate-limit.test.js`: TTL index, IP header selection/sanitizing, window/limit/Retry-After, atomic parallel increments, and fail-closed test.

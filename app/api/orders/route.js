@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server';
-import { isAdmin, limited } from '../../../lib/auth.js';
+import { isAdmin } from '../../../lib/auth.js';
 import { createOrder, OrderError, updateOrderStatus, listOrders } from '../../../lib/orders.js';
 import { readJsonBody, HttpError } from '../../../lib/http.js';
+import { checkRateLimit } from '../../../lib/rate-limit.js';
 export const dynamic = 'force-dynamic';
 const bad = (error, status=400) => NextResponse.json({ error }, { status });
 export async function POST(req) {
-  if (limited(req, 'order', 20)) return bad('Too many requests. Try again later.', 429);
+  let limit;
+  try { limit = await checkRateLimit(req, 'order', 20); }
+  catch (e) { console.error('Rate limit failed:', e.message); return bad('Service temporarily unavailable. Please try again.', 503); }
+  if (!limit.allowed) return NextResponse.json({ error:'Too many requests. Try again later.' }, { status:429, headers:{ 'Retry-After': String(limit.retryAfter) } });
   let b;
   try { b = await readJsonBody(req); }
   catch (e) { return bad(e.message, e.status || 400); }

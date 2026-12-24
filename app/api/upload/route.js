@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { isAdmin } from '../../../lib/auth.js';
 import { db } from '../../../lib/db.js';
+import { checkRateLimit } from '../../../lib/rate-limit.js';
 function type(b) {
   if (b[0]===0xff && b[1]===0xd8) return 'image/jpeg';
   if (b.subarray(0,4).toString('hex')==='89504e47') return 'image/png';
@@ -9,6 +10,10 @@ function type(b) {
 }
 export async function POST(req) {
   if (!await isAdmin()) return NextResponse.json({ error:'Please log in' }, { status:401 });
+  let limit;
+  try { limit = await checkRateLimit(req, 'upload', 20); }
+  catch (e) { console.error('Rate limit failed:', e.message); return NextResponse.json({ error:'Service temporarily unavailable. Please try again.' }, { status:503 }); }
+  if (!limit.allowed) return NextResponse.json({ error:'Too many uploads. Try again later.' }, { status:429, headers:{ 'Retry-After': String(limit.retryAfter) } });
   try {
     const file = (await req.formData()).get('file');
     if (!file || typeof file === 'string') return NextResponse.json({ error:'No file' }, { status:400 });
