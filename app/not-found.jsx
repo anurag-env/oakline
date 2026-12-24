@@ -39,7 +39,6 @@ export default function NotFound() {
       <Header settings={settings} path="404" count={0} shop={cfg.kind === 'shop'} act={act} nav={nav} />
       <main id="main" className="simple-page" tabIndex={-1}>
         <div>
-          <p className="eyebrow">{settings.tagline}</p>
           <h1>Page not found</h1>
           <p>That page doesn’t exist or has moved.</p>
           <Button to="">Back to home</Button>

@@ -80,10 +80,10 @@ export default function Header({ settings, path, count, shop, act, nav }) {
           <AppLink to="" className="logo" aria-label={`${settings.name} — home`}>
             <img
               className="logo-mark"
-              src="/oakline-logo.jpg"
+              src="/oakline-logo-ink.png"
               alt=""
-              width="44"
-              height="44"
+              width="43"
+              height="46"
               fetchPriority="high"
             />
             <BrandRows name={settings.name} />
@@ -91,7 +91,7 @@ export default function Header({ settings, path, count, shop, act, nav }) {
           <nav className="header-nav" aria-label="Primary">
             {nav.map(([to, label]) => (
               <AppLink key={to} to={to} aria-current={active === to ? 'page' : undefined}>
-                {label}
+                <span className="nav-label">{label}</span>
               </AppLink>
             ))}
           </nav>

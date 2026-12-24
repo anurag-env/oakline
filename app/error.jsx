@@ -24,7 +24,6 @@ export default function Error({ reset }) {
     >
       <main id="main" className="simple-page" tabIndex={-1}>
         <div>
-          <p className="eyebrow">{cfg.tag}</p>
           <h1>Something went wrong</h1>
           <p>This page couldn’t load. Try again, or head back home.</p>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', justifyContent: 'center' }}>

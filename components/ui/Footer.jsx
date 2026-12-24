@@ -26,10 +26,15 @@ export default function Footer({ settings, nav }) {
         <div className="footer-top">
           <div className="footer-brand-col">
             <AppLink to="" className="footer-brand" aria-label={`${settings.name} — home`}>
-              <img className="footer-logo" src="/oakline-logo.jpg" alt="" width="56" height="56" loading="lazy" />
+              <img className="footer-logo" src="/oakline-logo-light.png" alt="" width="57" height="62" loading="lazy" />
               <BrandRows name={settings.name} />
             </AppLink>
             <p className="footer-tagline">{settings.tagline}</p>
+            <div className="footer-brand-cta">
+              <Button to="list" size="sm">
+                Browse furniture
+              </Button>
+            </div>
             {contact.length > 0 && (
               <div className="footer-contact">
                 {contact.map(([label, value, protocol]) => (
@@ -57,14 +62,6 @@ export default function Footer({ settings, nav }) {
             <p className="footer-cta-copy">
               Browse the collection or send us a note — sizes and wood options can be discussed before you order.
             </p>
-            <div className="footer-actions">
-              <Button to="list" size="sm">
-                Browse furniture
-              </Button>
-              <Button to="contact" variant="secondary" size="sm">
-                Contact us
-              </Button>
-            </div>
           </div>
         </div>
 

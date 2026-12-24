@@ -149,7 +149,6 @@ export default function Site({ cfg, content, path, send }) {
       <section className="hero" aria-labelledby="hero-title">
         <div className="wrap hero-grid">
           <div className="hero-copy reveal">
-            <p className="eyebrow">{s.tagline}</p>
             <h1 id="hero-title">{s.heroTitle}</h1>
             <p className="hero-lead">{s.heroSub}</p>
             <div className="hero-actions">
@@ -490,13 +489,12 @@ export default function Site({ cfg, content, path, send }) {
         <section className="page-section">
           <div className="wrap story-grid">
             <div className="story-copy reveal">
-              <p className="eyebrow">About {s.name}</p>
               <h1>{story.title || `About ${s.name}`}</h1>
               <p className="about-lead">{s.about}</p>
               <div className="hero-actions">
-                <Button to="list">Explore furniture</Button>
-                <Button to="contact" variant="secondary">
-                  Contact us
+                <Button to="list">Explore</Button>
+                <Button to="#gallery" variant="secondary">
+                  Gallery
                 </Button>
               </div>
             </div>
@@ -513,39 +511,30 @@ export default function Site({ cfg, content, path, send }) {
           </div>
         </section>
 
-        {story.paragraphs?.length > 0 && (
-          <section className="page-section about-story-section">
-            <div className="wrap about-story-grid">
+        <section className="page-section about-story-section">
+          <div className="wrap about-story-grid">
+            {story.paragraphs?.length > 0 && (
               <div className="about-story-copy reveal">
                 {story.paragraphs.map(text => (
                   <p key={text}>{text}</p>
                 ))}
               </div>
-              {story.quote && (
-                <aside className="about-quote reveal" aria-label="Our approach">
-                  <p>“{story.quote}”</p>
-                </aside>
-              )}
-            </div>
-          </section>
-        )}
-
-        {cfg.points?.length > 0 && (
-          <Section
-            id="highlights"
-            title="What guides our work"
-            lead="Three simple ideas behind every piece we make."
-          >
-            <div className="points-grid reveal">
-              {cfg.points.map(([title, text], i) => (
-                <div className="point-card" key={title} style={{ background: tint[i % 4] }}>
-                  <h3>{title}</h3>
-                  <p>{text}</p>
+            )}
+            {cfg.points?.length > 0 && (
+              <aside className="about-guides reveal" aria-label="What guides our work">
+                <h2>What guides our work</h2>
+                <div className="about-guides-list">
+                  {cfg.points.map(([title, text]) => (
+                    <div className="guide-item" key={title}>
+                      <h3>{title}</h3>
+                      <p>{text}</p>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </Section>
-        )}
+              </aside>
+            )}
+          </div>
+        </section>
 
         {cfg.steps?.length > 0 && (
           <Section
@@ -555,26 +544,6 @@ export default function Site({ cfg, content, path, send }) {
           >
             <Steps steps={cfg.steps} />
           </Section>
-        )}
-
-        {story.ctaTitle && (
-          <section className="page-section about-cta-wrap">
-            <div className="wrap">
-              <div className="cta-band reveal">
-                <div>
-                  <p className="eyebrow">Oakline Atelier</p>
-                  <h2>{story.ctaTitle}</h2>
-                  <p>{story.ctaText}</p>
-                </div>
-                <div className="hero-actions">
-                  <Button to="list">Browse furniture</Button>
-                  <Button to="contact" variant="secondary">
-                    Contact us
-                  </Button>
-                </div>
-              </div>
-            </div>
-          </section>
         )}
 
         <Section id="gallery" title="Gallery" lead="A closer look at the pieces and details that shape our work.">
@@ -605,7 +574,7 @@ export default function Site({ cfg, content, path, send }) {
     return (
       <>
         <section className="page-section">
-          <div className="wrap contact-layout">
+          <div className="wrap contact-centered">
             <div className="contact-copy reveal">
               <h1>Contact us</h1>
               {details.length > 0 ? (
