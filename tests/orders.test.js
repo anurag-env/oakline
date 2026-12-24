@@ -59,7 +59,7 @@ test('order prices and totals come from the stored catalogue, not the request', 
   const r = await createOrder({
     type: 'order',
     name: 'Test Buyer',
-    phone: '+91 98765 43210',
+    phone: '+91 9876543210',
     address: '1 Test Street',
     lines: [{ id: 'i1', qty: 2, price: 1 }],
     total: 2,
@@ -82,7 +82,7 @@ test('reachable database with no content document uses seed content for admin an
   const r = await createOrder({
     type: 'order',
     name: 'Test Buyer',
-    phone: '+91 98765 43210',
+    phone: '+91 9876543210',
     address: '1 Test Street',
     lines: [{ id: 'i1', qty: 1 }],
     idempotencyKey: randomUUID(),
@@ -101,7 +101,7 @@ test('order fails closed when the database is not configured', async () => {
       createOrder({
         type: 'order',
         name: 'Test Buyer',
-        phone: '+91 98765 43210',
+        phone: '+91 9876543210',
         address: '1 Test Street',
         lines: [{ id: 'i1', qty: 1 }],
         idempotencyKey: randomUUID(),
@@ -131,7 +131,7 @@ async function insertSeedContent() {
 const validOrder = () => ({
   type: 'order',
   name: 'Test Buyer',
-  phone: '+91 98765 43210',
+  phone: '+91 9876543210',
   address: '1 Test Street',
   lines: [{ id: 'i1', qty: 1 }],
   idempotencyKey: randomUUID(),
@@ -155,8 +155,12 @@ test('rejects invalid order fields with 400', async () => {
   const cases = [
     [{ name: '' }, 'name'],
     [{ name: 'a'.repeat(81) }, 'too long'],
+    [{ name: 'Test Buyer 123' }, 'letters'],
+    [{ name: 'Test@Buyer' }, 'letters'],
     [{ phone: '12345' }, 'phone'],
     [{ phone: 'abcdefghij' }, 'phone'],
+    [{ phone: '+91 12345678901' }, 'phone'],
+    [{ phone: '9876543210' }, 'phone'],
     [{ email: 'not-an-email' }, 'email'],
     [{ address: '' }, 'address'],
     [{ date: '2026-02-30' }, 'date'],
@@ -202,7 +206,7 @@ test('valid enquiry is stored without lines or address requirement', async () =>
   const r = await createOrder({
     type: 'enquiry',
     name: 'Test Enquirer',
-    phone: '9876543210',
+    phone: '+91 9876543210',
     email: 'test@example.com',
     date: '2026-12-31',
     message: 'Do you deliver on weekends?',
@@ -218,7 +222,7 @@ test('valid enquiry is stored without lines or address requirement', async () =>
 });
 
 test('enquiry rejects invalid date and email', async () => {
-  const base = { type: 'enquiry', name: 'Test Enquirer', phone: '9876543210', idempotencyKey: randomUUID() };
+  const base = { type: 'enquiry', name: 'Test Enquirer', phone: '+91 9876543210', idempotencyKey: randomUUID() };
   await assert.rejects(createOrder({ ...base, date: '31-12-2026' }), e => e instanceof OrderError && e.status === 400);
   await assert.rejects(createOrder({ ...base, email: 'bad@' }), e => e instanceof OrderError && e.status === 400);
 });
@@ -268,7 +272,7 @@ test('updateOrderStatus validates id and status, returns 404 when missing, and u
 test('listOrders returns stored orders newest first', async () => {
   await insertSeedContent();
   await createOrder(validOrder());
-  await db.collection('orders').insertOne({ type: 'enquiry', name: 'Old', phone: '9876543210', status: 'new', at: new Date(Date.now() - 60000) });
+  await db.collection('orders').insertOne({ type: 'enquiry', name: 'Old', phone: '+91 9876543210', status: 'new', at: new Date(Date.now() - 60000) });
   const orders = await listOrders();
   assert.equal(orders.length, 2);
   assert.equal(orders[0].name, 'Test Buyer');
@@ -330,8 +334,8 @@ test('parallel requests with the same key both succeed and store one order', asy
 test('old orders without an idempotency key remain valid with the partial unique index', async () => {
   await insertSeedContent();
   await ensureOrderIndexes();
-  await db.collection('orders').insertOne({ type: 'order', name: 'Old 1', phone: '9876543210', status: 'new', at: new Date() });
-  await db.collection('orders').insertOne({ type: 'order', name: 'Old 2', phone: '9876543210', status: 'new', at: new Date() });
+  await db.collection('orders').insertOne({ type: 'order', name: 'Old 1', phone: '+91 9876543210', status: 'new', at: new Date() });
+  await db.collection('orders').insertOne({ type: 'order', name: 'Old 2', phone: '+91 9876543210', status: 'new', at: new Date() });
   await createOrder(validOrder());
   assert.equal(await db.collection('orders').countDocuments(), 3);
 });

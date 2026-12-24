@@ -130,7 +130,8 @@ export default function Site({ cfg, content, path, send }) {
   const count = lines.reduce((t, l) => t + l.qty, 0);
   const total = lines.reduce((t, l) => t + l.qty * l.price, 0);
 
-  const img = key => images?.[key];
+  // Uploaded image wins; otherwise show the bundled demo photo.
+  const img = key => images?.[key] || cfg.demoImages?.[key];
   const card = (it, i) => (
     <ProductCard
       key={it.id}
@@ -215,7 +216,7 @@ export default function Site({ cfg, content, path, send }) {
           return (
             <Section key={key} id="gallery" title="Gallery">
               <div className="gallery-grid reveal">
-                {[1, 2, 3, 4].map(i => (
+                {[1, 2, 3, 4, 5, 6, 7, 8].map(i => (
                   <Media
                     key={i}
                     src={img('gallery' + i)}
@@ -550,7 +551,7 @@ export default function Site({ cfg, content, path, send }) {
 
         <Section id="gallery" title="Gallery" lead="A closer look at the pieces and details that shape our work.">
           <div className="gallery-grid reveal">
-            {[1, 2, 3, 4].map(i => (
+            {[1, 2, 3, 4, 5, 6, 7, 8].map(i => (
               <Media
                 key={i}
                 src={img('gallery' + i)}

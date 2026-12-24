@@ -3,8 +3,17 @@ import { useEffect, useRef, useState } from 'react';
 import Button from './ui/Button.jsx';
 import Field from './ui/Field.jsx';
 
-const PHONE_RE = /^\+?\d[\d\s-]{6,19}$/;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const NAME_RE = /^[\p{L}][\p{L} ]*$/u;
+const EMAIL_RE =
+  /^[A-Za-z0-9]+(?:[._%+-][A-Za-z0-9]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$/;
+const COUNTRY_CODES = [
+  { code: '+91', label: 'India (+91)' },
+  { code: '+1', label: 'US / Canada (+1)' },
+  { code: '+44', label: 'United Kingdom (+44)' },
+  { code: '+61', label: 'Australia (+61)' },
+  { code: '+971', label: 'UAE (+971)' },
+  { code: '+65', label: 'Singapore (+65)' },
+];
 
 function makeKey() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
@@ -19,15 +28,13 @@ function validate(kind, v) {
   const name = v.name.trim();
   if (!name) e.name = 'Enter your name.';
   else if (name.length > 80) e.name = 'Name is too long (maximum 80 characters).';
-  const phone = v.phone.trim();
-  const digits = (phone.match(/\d/g) || []).length;
-  if (!phone) e.phone = 'Enter your phone number.';
-  else if (!PHONE_RE.test(phone) || digits < 7 || digits > 15) {
-    e.phone = 'Enter a valid phone number (7 to 15 digits, spaces, + or - allowed).';
-  }
+  else if (!NAME_RE.test(name)) e.name = 'Enter your name using letters and spaces only (no numbers or symbols).';
+  const digits = v.phone.replace(/\D/g, '');
+  if (!digits) e.phone = 'Enter your phone number.';
+  else if (digits.length !== 10) e.phone = 'Enter a 10-digit phone number.';
   const email = v.email.trim();
   if (email && (email.length > 120 || !EMAIL_RE.test(email))) {
-    e.email = 'Enter a valid email address, or leave it blank.';
+    e.email = 'Enter a valid email address (for example, name@example.com), or leave it blank.';
   }
   if (kind === 'order' && !v.address.trim()) e.address = 'Enter your delivery address.';
   else if (kind === 'order' && v.address.trim().length > 400) {
@@ -41,6 +48,7 @@ export default function OrderForm({ kind, lines, send, done, options, summary })
   const [values, setValues] = useState({
     name: '',
     phone: '',
+    countryCode: '+91',
     email: '',
     address: '',
     message: '',
@@ -60,6 +68,7 @@ export default function OrderForm({ kind, lines, send, done, options, summary })
     lines: kind === 'order' ? (lines || []).map(l => [l.id, l.qty]) : [],
     name: values.name.trim(),
     phone: values.phone.trim(),
+    countryCode: values.countryCode,
     email: values.email.trim(),
     address: values.address.trim(),
     message: values.message.trim(),
@@ -75,10 +84,22 @@ export default function OrderForm({ kind, lines, send, done, options, summary })
     }
   }, [signature]);
 
+  const clearError = key => setErrors(errs => (errs[key] ? { ...errs, [key]: undefined } : errs));
   const set = key => e => {
     const value = e.target.value;
     setValues(v => ({ ...v, [key]: value }));
-    setErrors(errs => (errs[key] ? { ...errs, [key]: undefined } : errs));
+    clearError(key);
+  };
+  // Name accepts letters and spaces only; phone accepts digits only (max 10).
+  const setName = e => {
+    const cleaned = e.target.value.replace(/[^\p{L}\s]/gu, '').replace(/\s+/g, ' ').replace(/^\s+/, '').slice(0, 80);
+    setValues(v => ({ ...v, name: cleaned }));
+    clearError('name');
+  };
+  const setPhone = e => {
+    const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+    setValues(v => ({ ...v, phone: digits }));
+    clearError('phone');
   };
 
   async function submit(e) {
@@ -101,7 +122,7 @@ export default function OrderForm({ kind, lines, send, done, options, summary })
     try {
       const payload = {
         name: values.name.trim(),
-        phone: values.phone.trim(),
+        phone: `${values.countryCode} ${values.phone}`,
         email: values.email.trim(),
         address: values.address.trim(),
         message: values.message.trim(),
@@ -152,22 +173,47 @@ export default function OrderForm({ kind, lines, send, done, options, summary })
           label="Your name"
           autoComplete="name"
           maxLength={80}
+          placeholder="Letters only"
           value={values.name}
-          onChange={set('name')}
+          onChange={setName}
           error={errors.name}
         />
-        <Field
-          id={`${kind}-phone`}
-          name="phone"
-          label="Phone number"
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          maxLength={20}
-          value={values.phone}
-          onChange={set('phone')}
-          error={errors.phone}
-        />
+        <div className="field">
+          <label htmlFor={`${kind}-phone`}>Phone number</label>
+          <div className="phone-input">
+            <select
+              id={`${kind}-country`}
+              name="countryCode"
+              aria-label="Country code"
+              value={values.countryCode}
+              onChange={set('countryCode')}
+            >
+              {COUNTRY_CODES.map(c => (
+                <option key={c.code} value={c.code}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+            <input
+              id={`${kind}-phone`}
+              name="phone"
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel-national"
+              placeholder="10-digit number"
+              maxLength={10}
+              value={values.phone}
+              onChange={setPhone}
+              aria-invalid={errors.phone ? 'true' : undefined}
+              aria-describedby={errors.phone ? `${kind}-phone-error` : undefined}
+            />
+          </div>
+          {errors.phone && (
+            <p className="field-error" id={`${kind}-phone-error`}>
+              {errors.phone}
+            </p>
+          )}
+        </div>
         <Field
           id={`${kind}-email`}
           name="email"
@@ -175,6 +221,7 @@ export default function OrderForm({ kind, lines, send, done, options, summary })
           optional
           type="email"
           autoComplete="email"
+          placeholder="name@example.com"
           maxLength={120}
           value={values.email}
           onChange={set('email')}

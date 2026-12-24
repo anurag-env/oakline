@@ -2336,3 +2336,26 @@ ol {
 .faq-page-section {
   padding-top: 0;
 }
+
+/* Phone field with country-code dropdown */
+.phone-input {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.phone-input select {
+  flex: 0 0 auto;
+  width: auto;
+  max-width: 48%;
+  padding-inline: 10px;
+}
+.phone-input input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+@media (max-width: 420px) {
+  .phone-input select {
+    max-width: 52%;
+    font-size: 14px;
+  }
+}
