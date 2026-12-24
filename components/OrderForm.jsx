@@ -131,14 +131,14 @@ export default function OrderForm({ kind, lines, send, done, options, summary })
         <h2>Thank you!</h2>
         <p>
           {kind === 'order'
-            ? 'Your order is placed. We will call to confirm it.'
-            : 'We have your message and will call you soon.'}
+            ? 'Your order is placed — we will call you to confirm the details.'
+            : 'We have received your message and will call you soon.'}
         </p>
       </div>
     );
   }
 
-  const heading = kind === 'order' ? 'Delivery details' : 'Send a message';
+  const heading = kind === 'order' ? 'Delivery details' : kind === 'book' ? 'Tell us what you need' : 'Send us a message';
   const submitLabel = kind === 'order' ? 'Place order (pay on delivery)' : kind === 'book' ? 'Send request' : 'Send message';
 
   return (

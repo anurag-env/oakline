@@ -16,12 +16,40 @@ const ICONS = {
       <path d="M12 10.5v6M12 7.5v.01" />
     </>
   ),
-  contact: <path d="M6.6 3.5h2.8l1.6 4-2 1.4a12.5 12.5 0 0 0 5.6 5.6l1.4-2 4 1.6v2.8a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z" />,
+  contact: (
+    <path d="M6.6 3.5h2.8l1.6 4-2 1.4a12.5 12.5 0 0 0 5.6 5.6l1.4-2 4 1.6v2.8a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 4.6 5.7a2 2 0 0 1 2-2.2z" />
+  ),
 };
 
 const Icon = ({ name }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.6"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    focusable="false"
+  >
     {ICONS[name]}
+  </svg>
+);
+
+const CartIcon = () => (
+  <svg
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.7"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+    focusable="false"
+  >
+    <path d="M3 4h2.2l2.1 10.4a1.6 1.6 0 0 0 1.6 1.3h7.9a1.6 1.6 0 0 0 1.6-1.2L20 8H6.2" />
+    <circle cx="9.5" cy="19.3" r="1.4" />
+    <circle cx="17.3" cy="19.3" r="1.4" />
   </svg>
 );
 
@@ -31,14 +59,34 @@ export function activeKey(path) {
   return path;
 }
 
+function BrandRows({ name }) {
+  const words = String(name || '').trim().split(/\s+/);
+  const first = words[0] || name || '';
+  const rest = words.slice(1).join(' ');
+  return (
+    <span className="logo-text" aria-hidden="true">
+      <span>{first}</span>
+      {rest ? <span>{rest}</span> : null}
+    </span>
+  );
+}
+
 export default function Header({ settings, path, count, shop, act, nav }) {
   const active = activeKey(path);
   return (
     <>
       <header className="header">
         <div className="header-inner">
-          <AppLink to="" className="logo">
-            {settings.name}
+          <AppLink to="" className="logo" aria-label={`${settings.name} — home`}>
+            <img
+              className="logo-mark"
+              src="/oakline-logo.jpg"
+              alt=""
+              width="44"
+              height="44"
+              fetchPriority="high"
+            />
+            <BrandRows name={settings.name} />
           </AppLink>
           <nav className="header-nav" aria-label="Primary">
             {nav.map(([to, label]) => (
@@ -49,17 +97,19 @@ export default function Header({ settings, path, count, shop, act, nav }) {
           </nav>
           <div className="header-actions">
             {shop ? (
-              <AppLink
-                to={act}
-                className="btn btn--primary btn--sm cart-btn"
-                aria-label={`Cart, ${count} ${count === 1 ? 'item' : 'items'}`}
-                aria-current={path === act ? 'page' : undefined}
-              >
-                <span className="btn-cart-label">Cart</span>
-                <span className="cart-count" data-empty={count === 0} aria-hidden="true">
+              <span className="cart-wrap">
+                <AppLink
+                  to={act}
+                  className="btn btn--secondary cart-btn"
+                  aria-label={`Cart, ${count} ${count === 1 ? 'item' : 'items'}`}
+                  aria-current={path === act ? 'page' : undefined}
+                >
+                  <CartIcon />
+                </AppLink>
+                <span className="cart-badge" aria-hidden="true">
                   {count}
                 </span>
-              </AppLink>
+              </span>
             ) : (
               <AppLink
                 to={act}

@@ -8,13 +8,17 @@ import Header from './ui/Header.jsx';
 import Media from './ui/Media.jsx';
 import ProductCard from './ui/ProductCard.jsx';
 import Section from './ui/Section.jsx';
+import Steps from './ui/Steps.jsx';
 import OrderForm from './OrderForm.jsx';
 
 const FAQ = ({ items }) => (
   <div className="faq-list reveal">
     {items.map(([q, a]) => (
       <details key={q}>
-        <summary>{q}</summary>
+        <summary>
+          <span>{q}</span>
+          <span className="faq-icon" aria-hidden="true" />
+        </summary>
         <p>{a}</p>
       </details>
     ))}
@@ -176,7 +180,7 @@ export default function Site({ cfg, content, path, send }) {
         if (key === 'cards') {
           if (!items.length) return null;
           return (
-            <Section key={key} id="picks" title="Best picks" action={{ to: 'list', label: 'View all' }}>
+            <Section key={key} id="picks" title="Recommended" action={{ to: 'list', label: 'View all furniture' }}>
               <div className="product-grid reveal">{items.slice(0, 4).map(card)}</div>
             </Section>
           );
@@ -189,7 +193,7 @@ export default function Site({ cfg, content, path, send }) {
                   <h2>Our story</h2>
                   <p>{s.about}</p>
                   <Button to="about" variant="secondary">
-                    Read more
+                    Read our story
                   </Button>
                 </div>
                 <div className="story-media">
@@ -227,21 +231,19 @@ export default function Site({ cfg, content, path, send }) {
         }
         if (key === 'steps') {
           return (
-            <Section key={key} id="how-it-works" title="How it works">
-              <ol className="steps-list reveal">
-                {cfg.steps.map(([title, text]) => (
-                  <li key={title}>
-                    <h3>{title}</h3>
-                    <p>{text}</p>
-                  </li>
-                ))}
-              </ol>
+            <Section
+              key={key}
+              id="how-it-works"
+              title="How it works"
+              lead="A simple, personal process — from your first look to delivery."
+            >
+              <Steps steps={cfg.steps} />
             </Section>
           );
         }
         if (key === 'faq') {
           return (
-            <Section key={key} id="questions" title="Questions">
+            <Section key={key} id="faqs" title="FAQs" className="faq-section">
               <FAQ items={cfg.faq} />
             </Section>
           );
@@ -364,11 +366,14 @@ export default function Site({ cfg, content, path, send }) {
               </div>
               {cfg.faq?.length > 0 && (
                 <div className="detail-faq">
-                  <h2>Questions</h2>
+                  <h2>FAQs</h2>
                   <div className="faq-list">
                     {cfg.faq.map(([q, a]) => (
                       <details key={q}>
-                        <summary>{q}</summary>
+                        <summary>
+                          <span>{q}</span>
+                          <span className="faq-icon" aria-hidden="true" />
+                        </summary>
                         <p>{a}</p>
                       </details>
                     ))}
@@ -379,7 +384,7 @@ export default function Site({ cfg, content, path, send }) {
           </div>
         </section>
         {related.length > 0 && (
-          <Section id="related" title="You may also like" className="related">
+          <Section id="related" title="More from the collection" className="related">
             <div className="product-grid reveal">{related.slice(0, 4).map(card)}</div>
           </Section>
         )}
@@ -394,7 +399,7 @@ export default function Site({ cfg, content, path, send }) {
         {placed ? (
           <div className="form-success summary-card" role="status">
             <h2>Thank you!</h2>
-            <p>Your order is placed. We will call to confirm it.</p>
+            <p>Your order is placed — we will call you to confirm the details.</p>
             <div>
               <Button to="list" variant="secondary">
                 Continue shopping
@@ -404,7 +409,7 @@ export default function Site({ cfg, content, path, send }) {
         ) : !lines.length ? (
           <div className="empty-state cart-empty">
             <h2>Your cart is empty</h2>
-            <p>Browse the collection and add the pieces you like.</p>
+            <p>Explore the collection and add the pieces you love — we will confirm everything with you by phone.</p>
             <Button to="list">Start shopping</Button>
           </div>
         ) : (
@@ -465,7 +470,9 @@ export default function Site({ cfg, content, path, send }) {
                       <span>Total</span>
                       <b>{money(total)}</b>
                     </div>
-                    <p className="summary-note">Pay on delivery. We confirm your order by phone.</p>
+                    <p className="summary-note">
+                      Pay on delivery. We will confirm your order and delivery details by phone.
+                    </p>
                   </div>
                 }
               />
@@ -476,55 +483,118 @@ export default function Site({ cfg, content, path, send }) {
     </section>
   );
 
-  const About = () => (
-    <>
-      <section className="page-section">
-        <div className="wrap story-grid">
-          <div className="story-copy reveal">
-            <h1>About {s.name}</h1>
-            <p>{s.about}</p>
-          </div>
-          <div className="story-media reveal">
-            <Media
-              src={img('about')}
-              alt={`About ${s.name}`}
-              cfg={cfg}
-              artIndex={1}
-              ratio="4 / 3"
-              label={`${s.name} story illustration`}
-            />
-          </div>
-        </div>
-      </section>
-      {cfg.points?.length > 0 && (
-        <Section id="highlights" aria-label="Highlights">
-          <div className="points-grid reveal">
-            {cfg.points.map(([title, text], i) => (
-              <div className="point-card" key={title} style={{ background: tint[i % 4] }}>
-                <h2>{title}</h2>
-                <p>{text}</p>
+  const About = () => {
+    const story = cfg.aboutContent || {};
+    return (
+      <>
+        <section className="page-section">
+          <div className="wrap story-grid">
+            <div className="story-copy reveal">
+              <p className="eyebrow">About {s.name}</p>
+              <h1>{story.title || `About ${s.name}`}</h1>
+              <p className="about-lead">{s.about}</p>
+              <div className="hero-actions">
+                <Button to="list">Explore furniture</Button>
+                <Button to="contact" variant="secondary">
+                  Contact us
+                </Button>
               </div>
+            </div>
+            <div className="story-media reveal">
+              <Media
+                src={img('about')}
+                alt={`About ${s.name}`}
+                cfg={cfg}
+                artIndex={1}
+                ratio="4 / 3"
+                label={`${s.name} story illustration`}
+              />
+            </div>
+          </div>
+        </section>
+
+        {story.paragraphs?.length > 0 && (
+          <section className="page-section about-story-section">
+            <div className="wrap about-story-grid">
+              <div className="about-story-copy reveal">
+                {story.paragraphs.map(text => (
+                  <p key={text}>{text}</p>
+                ))}
+              </div>
+              {story.quote && (
+                <aside className="about-quote reveal" aria-label="Our approach">
+                  <p>“{story.quote}”</p>
+                </aside>
+              )}
+            </div>
+          </section>
+        )}
+
+        {cfg.points?.length > 0 && (
+          <Section
+            id="highlights"
+            title="What guides our work"
+            lead="Three simple ideas behind every piece we make."
+          >
+            <div className="points-grid reveal">
+              {cfg.points.map(([title, text], i) => (
+                <div className="point-card" key={title} style={{ background: tint[i % 4] }}>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </div>
+              ))}
+            </div>
+          </Section>
+        )}
+
+        {cfg.steps?.length > 0 && (
+          <Section
+            id="how-it-works"
+            title="How it works"
+            lead="From choosing a piece to the day it arrives, the process stays simple and personal."
+          >
+            <Steps steps={cfg.steps} />
+          </Section>
+        )}
+
+        {story.ctaTitle && (
+          <section className="page-section about-cta-wrap">
+            <div className="wrap">
+              <div className="cta-band reveal">
+                <div>
+                  <p className="eyebrow">Oakline Atelier</p>
+                  <h2>{story.ctaTitle}</h2>
+                  <p>{story.ctaText}</p>
+                </div>
+                <div className="hero-actions">
+                  <Button to="list">Browse furniture</Button>
+                  <Button to="contact" variant="secondary">
+                    Contact us
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        <Section id="gallery" title="Gallery" lead="A closer look at the pieces and details that shape our work.">
+          <div className="gallery-grid reveal">
+            {[1, 2, 3, 4].map(i => (
+              <Media
+                key={i}
+                src={img('gallery' + i)}
+                alt={`Gallery photo ${i}`}
+                cfg={cfg}
+                artIndex={i}
+                ratio="1 / 1"
+                label={`Gallery illustration ${i}`}
+              />
             ))}
           </div>
         </Section>
-      )}
-      <Section id="gallery" title="Gallery">
-        <div className="gallery-grid reveal">
-          {[1, 2, 3, 4].map(i => (
-            <Media
-              key={i}
-              src={img('gallery' + i)}
-              alt={`Gallery photo ${i}`}
-              cfg={cfg}
-              artIndex={i}
-              ratio="1 / 1"
-              label={`Gallery illustration ${i}`}
-            />
-          ))}
-        </div>
-      </Section>
-    </>
-  );
+      </>
+    );
+  };
 
   const Contact = () => {
     const details = [
@@ -554,7 +624,9 @@ export default function Site({ cfg, content, path, send }) {
                   ))}
                 </dl>
               ) : (
-                <p className="section-lead">Send a message and we will get back to you.</p>
+                <p className="section-lead">
+                  Have a question about a piece or a custom size? Send us a message and we will call you back.
+                </p>
               )}
               {s.whatsapp && (
                 <Button
@@ -571,7 +643,7 @@ export default function Site({ cfg, content, path, send }) {
           </div>
         </section>
         {cfg.faq?.length > 0 && (
-          <Section id="questions" title="Questions">
+          <Section id="faqs" title="FAQs" className="faq-section">
             <FAQ items={cfg.faq} />
           </Section>
         )}
