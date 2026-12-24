@@ -142,3 +142,12 @@
 - Removed the in-memory `Map` limiter from `lib/auth.js`.
 - Failure policy: **fail closed**. If the limiter's DB call fails, return 503 `Service temporarily unavailable. Please try again.` instead of allowing unlimited login attempts/orders/uploads — avoids bypassing brute-force/spam protection during a limiter outage; orders/uploads already require the same database, so availability is not meaningfully reduced. Trade-off documented here: a limiter-only outage blocks submissions rather than silently failing open.
 - `tests/rate-limit.test.js`: TTL index, IP header selection/sanitizing, window/limit/Retry-After, atomic parallel increments, and fail-closed test.
+
+## 10. Error handling
+- `lib/log.js`: server-only `logError(event, error)` logs structured error name/code/message/full stack; redacts Mongo URI credentials, cookie headers, password/secret/token/session values, emails and phone numbers. Callers never pass request bodies, headers or customer records.
+- All API routes (`login`, `content`, `orders`, `upload`, `img`) now catch unexpected errors and return generic `{ error }` JSON with correct status codes (400/401/404/409/413/415/429/503/500); no raw exception messages or stacks reach clients. Login and content PUT now use `readJsonBody` for Content-Type/body-limit validation.
+- `/api/img/[id]`: explicit invalid/missing-id check returns JSON 404; DB errors log fully and return generic JSON 503.
+- `app/global-error.jsx` added as a generic root error boundary alongside existing generic `app/error.jsx`; neither renders raw error text.
+- Upload: early `Content-Length` pre-check (4 MB + multipart overhead) before `formData()`, isolated parse/read errors (400), DB write errors return generic 503 instead of leaking `e.message`.
+- `lib/auth.js`: `checkPassword` now requires a string input (rejects `undefined`/non-string).
+- `tests/errors.test.js`: log redaction, full-stack metadata, and structured logging tests.
