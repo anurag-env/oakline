@@ -7,6 +7,7 @@ export default function StaticPage({ page }) {
       <div className="wrap">
         <header className="static-head reveal">
           <h1>{page.title}</h1>
+          {page.note && <p className="static-note" role="note">{page.note}</p>}
           <p className="static-intro">{page.intro}</p>
           {page.updated && <p className="static-updated">Last updated: {page.updated}</p>}
         </header>

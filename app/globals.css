@@ -1990,6 +1990,12 @@ ol {
   letter-spacing: 0.04em;
   color: var(--muted);
 }
+.static-note {
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--accent);
+}
 .static-body {
   max-width: 800px;
   margin: clamp(32px, 5vw, 56px) auto 0;
