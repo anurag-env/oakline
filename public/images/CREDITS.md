@@ -6,7 +6,7 @@ They are placeholders and can be replaced from `/admin` → Images.
 | File | Source |
 |------|--------|
 | hero.jpg | Unsplash `photo-1615066390971-03e4e1c36ddf` |
-| about.jpg | Unsplash `photo-1504148455328-c376907d081c` |
+| about.jpg | Unsplash `photo-1622372738946-62e02505feb3` |
 | item-i1.jpg | Unsplash `photo-1592078615290-033ee584e267` |
 | item-i2.jpg | Unsplash `photo-1577140917170-285929fb55b7` |
 | item-i3.jpg | Unsplash `photo-1524578271613-d550eacf6090` |
