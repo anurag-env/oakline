@@ -25,8 +25,8 @@ process.env.MONGODB_URI = uri;
 process.env.MONGODB_DB = testDb;
 
 const { seed } = await import('../lib/content.js');
-const { createOrder, OrderError } = await import('../lib/orders.js');
-const { getContentStrict } = await import('../lib/db.js');
+const { createOrder, OrderError, updateOrderStatus, listOrders } = await import('../lib/orders.js');
+const { getContentStrict, ensureOrderIndexes } = await import('../lib/db.js');
 
 let client, db;
 before(async () => {
@@ -215,4 +215,53 @@ test('enquiry rejects invalid date and email', async () => {
   const base = { type: 'enquiry', name: 'Test Enquirer', phone: '9876543210' };
   await assert.rejects(createOrder({ ...base, date: '31-12-2026' }), e => e instanceof OrderError && e.status === 400);
   await assert.rejects(createOrder({ ...base, email: 'bad@' }), e => e instanceof OrderError && e.status === 400);
+});
+
+
+test('order listing indexes are created idempotently', async () => {
+  await insertSeedContent();
+  await createOrder(validOrder());
+  await ensureOrderIndexes();
+  const first = await db.collection('orders').indexes();
+  const byName = Object.fromEntries(first.map(i => [i.name, i]));
+  assert.deepEqual(byName.orders_at_idx.key, { at: -1 });
+  assert.deepEqual(byName.orders_status_at_idx.key, { status: 1, at: -1 });
+  await ensureOrderIndexes();
+  const second = await db.collection('orders').indexes();
+  assert.equal(second.length, first.length);
+});
+
+test('updateOrderStatus validates id and status, returns 404 when missing, and updates existing', async () => {
+  await insertSeedContent();
+  await createOrder(validOrder());
+  const saved = await db.collection('orders').findOne({});
+
+  for (const badId of ['', 'abc', 'g'.repeat(24), 'a'.repeat(23), 'a'.repeat(25), null, 123]) {
+    await assert.rejects(updateOrderStatus({ id: badId, status: 'done' }),
+      e => e instanceof OrderError && e.status === 400 && e.message.toLowerCase().includes('id'));
+  }
+  for (const badStatus of ['', 'pending', 'shipped', null, 1]) {
+    await assert.rejects(updateOrderStatus({ id: String(saved._id), status: badStatus }),
+      e => e instanceof OrderError && e.status === 400 && e.message.toLowerCase().includes('status'));
+  }
+  await assert.rejects(updateOrderStatus({ id: '0123456789abcdef01234567', status: 'done' }),
+    e => e instanceof OrderError && e.status === 404);
+
+  const r = await updateOrderStatus({ id: String(saved._id), status: 'confirmed' });
+  assert.deepEqual(r, { ok: true });
+  const updated = await db.collection('orders').findOne({ _id: saved._id });
+  assert.equal(updated.status, 'confirmed');
+
+  const same = await updateOrderStatus({ id: String(saved._id), status: 'confirmed' });
+  assert.deepEqual(same, { ok: true });
+});
+
+test('listOrders returns stored orders newest first', async () => {
+  await insertSeedContent();
+  await createOrder(validOrder());
+  await db.collection('orders').insertOne({ type: 'enquiry', name: 'Old', phone: '9876543210', status: 'new', at: new Date(Date.now() - 60000) });
+  const orders = await listOrders();
+  assert.equal(orders.length, 2);
+  assert.equal(orders[0].name, 'Test Buyer');
+  assert.equal(orders[1].name, 'Old');
 });

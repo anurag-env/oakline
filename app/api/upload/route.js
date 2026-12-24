@@ -16,6 +16,7 @@ export async function POST(req) {
     const data = Buffer.from(await file.arrayBuffer()), mime = type(data);
     if (!mime) return NextResponse.json({ error:'Only JPG, PNG or WEBP' }, { status:415 });
     const r = await (await db()).collection('images').insertOne({ data, mime, at:new Date() });
+    if (!r.acknowledged || !r.insertedId) throw new Error('Upload was not acknowledged');
     return NextResponse.json({ url:'/api/img/' + r.insertedId });
   } catch (e) { return NextResponse.json({ error:'Upload failed: ' + e.message }, { status:500 }); }
 }

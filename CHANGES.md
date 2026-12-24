@@ -13,3 +13,10 @@
 - `app/api/orders/route.js`: uses `readJsonBody()` before parsing, handles `HttpError`/`OrderError` responses with clear form-safe messages.
 - `tests/orders.test.js`: added valid/invalid order and enquiry tests, duplicate merge/cap test, and line rejection tests.
 - `tests/http.test.js`: tests valid JSON/charset, wrong/missing Content-Type, malformed/non-object bodies, and oversized bodies (header + stream).
+
+## 3. Reliable order storage
+- `lib/db.js`: added idempotent `ensureOrderIndexes()` creating `orders_at_idx` (`{ at: -1 }`) and `orders_status_at_idx` (`{ status: 1, at: -1 }`), cached per database.
+- `lib/orders.js`: order creation ensures indexes and verifies `acknowledged` + `insertedId`; added `updateOrderStatus()` with strict 24-hex id and status whitelist validation (400), verified update acknowledgement, 404 when `matchedCount === 0`, generic 503 on write failure; added `listOrders()` using the indexes.
+- `app/api/orders/route.js`: GET/PATCH use the new storage helpers; PATCH reads JSON with Content-Type/4 KB limit, returns 400/404/503 appropriately.
+- `app/api/upload/route.js`: checks image insert acknowledgement and `insertedId` before reporting success.
+- `tests/orders.test.js`: added index idempotency, PATCH id/status/missing/update tests, and listing order test.
