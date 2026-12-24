@@ -9,7 +9,9 @@ import Media from './ui/Media.jsx';
 import ProductCard from './ui/ProductCard.jsx';
 import Section from './ui/Section.jsx';
 import Steps from './ui/Steps.jsx';
+import StaticPage from './StaticPage.jsx';
 import OrderForm from './OrderForm.jsx';
+import { FAQ_GROUPS, PAGE_CONTENT } from '../lib/pages.js';
 
 const FAQ = ({ items }) => (
   <div className="faq-list reveal">
@@ -620,6 +622,43 @@ export default function Site({ cfg, content, path, send }) {
     );
   };
 
+  const FaqsPage = () => (
+    <>
+      <section className="page-section">
+        <div className="wrap page-head-centered">
+          <h1>FAQs</h1>
+          <p className="section-lead">
+            Answers about ordering, delivery, sizes and wood options. Can’t find what you need?{' '}
+            <AppLink to="contact" className="section-link">
+              Contact us
+            </AppLink>
+            .
+          </p>
+        </div>
+      </section>
+      <section className="page-section faq-page-section">
+        <div className="wrap faq-page">
+          {FAQ_GROUPS.map(group => (
+            <section className="faq-group" key={group.title}>
+              <h2>{group.title}</h2>
+              <FAQ items={group.items} />
+            </section>
+          ))}
+        </div>
+      </section>
+      <section className="page-section faq-page-cta">
+        <h2>Still have a question?</h2>
+        <p className="section-lead">Send us a message and we will call you back.</p>
+        <div className="hero-actions">
+          <Button to="contact">Contact us</Button>
+          <Button to="list" variant="secondary">
+            Browse furniture
+          </Button>
+        </div>
+      </section>
+    </>
+  );
+
   let body;
   if (!p) body = <Home />;
   else if (p === 'list') body = <List />;
@@ -627,6 +666,8 @@ export default function Site({ cfg, content, path, send }) {
   else if (p === 'cart') body = <Cart />;
   else if (p === 'book') body = <Book />;
   else if (p === 'about') body = <About />;
+  else if (p === 'faqs') body = <FaqsPage />;
+  else if (PAGE_CONTENT[p]) body = <StaticPage page={PAGE_CONTENT[p]} />;
   else body = <Contact />;
 
   function Book() {

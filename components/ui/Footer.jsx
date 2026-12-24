@@ -1,5 +1,6 @@
 import AppLink from './AppLink.jsx';
 import Button from './Button.jsx';
+import { FOOTER_HELP, FOOTER_LEGAL } from '../../lib/pages.js';
 
 function BrandRows({ name }) {
   const words = String(name || '').trim().split(/\s+/);
@@ -57,12 +58,27 @@ export default function Footer({ settings, nav }) {
             </div>
           </nav>
 
-          <div className="footer-col">
-            <h2 className="footer-heading">Start a conversation</h2>
-            <p className="footer-cta-copy">
-              Browse the collection or send us a note — sizes and wood options can be discussed before you order.
-            </p>
-          </div>
+          <nav className="footer-col" aria-label="Help">
+            <h2 className="footer-heading">Help</h2>
+            <div className="footer-links">
+              {FOOTER_HELP.map(([to, label]) => (
+                <AppLink key={to} to={to}>
+                  {label}
+                </AppLink>
+              ))}
+            </div>
+          </nav>
+
+          <nav className="footer-col" aria-label="Legal">
+            <h2 className="footer-heading">Legal</h2>
+            <div className="footer-links">
+              {FOOTER_LEGAL.map(([to, label]) => (
+                <AppLink key={to} to={to}>
+                  {label}
+                </AppLink>
+              ))}
+            </div>
+          </nav>
         </div>
 
         <div className="footer-bottom">

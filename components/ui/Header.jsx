@@ -1,3 +1,5 @@
+'use client';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import AppLink from './AppLink.jsx';
 
 const ICONS = {
@@ -59,6 +61,8 @@ export function activeKey(path) {
   return path;
 }
 
+let lastIndicator = { left: 0, width: 0, ready: false, animate: false };
+
 function BrandRows({ name }) {
   const words = String(name || '').trim().split(/\s+/);
   const first = words[0] || name || '';
@@ -73,6 +77,62 @@ function BrandRows({ name }) {
 
 export default function Header({ settings, path, count, shop, act, nav }) {
   const active = activeKey(path);
+  const navRef = useRef(null);
+  const [indicator, setIndicatorState] = useState(() =>
+    typeof window !== 'undefined' && lastIndicator.ready
+      ? { ...lastIndicator, animate: true }
+      : { left: 0, width: 0, ready: false, animate: false }
+  );
+  const setIndicator = updater =>
+    setIndicatorState(prev => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      lastIndicator = next;
+      return next;
+    });
+
+  // Measure the active link and slide the underline bar to its position.
+  useLayoutEffect(() => {
+    const el = navRef.current;
+    if (!el) return;
+    const measure = () => {
+      const link = el.querySelector(`a[data-nav="${active}"]`);
+      if (!link) {
+        setIndicator(prev => (prev.ready || prev.width ? { left: 0, width: 0, ready: false, animate: false } : prev));
+        return;
+      }
+      const cr = el.getBoundingClientRect();
+      const lr = link.getBoundingClientRect();
+      if (!(lr.width > 0)) {
+        setIndicator(prev => (prev.ready || prev.width ? { left: 0, width: 0, ready: false, animate: false } : prev));
+        return;
+      }
+      const left = lr.left - cr.left;
+      const width = lr.width;
+      setIndicator(prev =>
+        prev.ready && prev.left === left && prev.width === width
+          ? prev
+          : { left, width, ready: true, animate: prev.ready ? prev.animate : false }
+      );
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(el);
+    window.addEventListener('resize', measure);
+    document.fonts?.ready?.then(measure).catch(() => {});
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [active]);
+
+  // Enable the slide transition only after the initial position is placed.
+  useEffect(() => {
+    if (indicator.ready && !indicator.animate) {
+      const id = requestAnimationFrame(() => setIndicator(p => ({ ...p, animate: true })));
+      return () => cancelAnimationFrame(id);
+    }
+  }, [indicator.ready, indicator.animate]);
+
   return (
     <>
       <header className="header">
@@ -88,12 +148,27 @@ export default function Header({ settings, path, count, shop, act, nav }) {
             />
             <BrandRows name={settings.name} />
           </AppLink>
-          <nav className="header-nav" aria-label="Primary">
+          <nav
+            ref={navRef}
+            className="header-nav"
+            aria-label="Primary"
+            data-ready={indicator.ready ? 'true' : 'false'}
+          >
             {nav.map(([to, label]) => (
-              <AppLink key={to} to={to} aria-current={active === to ? 'page' : undefined}>
+              <AppLink
+                key={to}
+                to={to}
+                data-nav={to}
+                aria-current={active === to ? 'page' : undefined}
+              >
                 <span className="nav-label">{label}</span>
               </AppLink>
             ))}
+            <span
+              className={`nav-indicator${indicator.animate ? ' is-animating' : ''}`}
+              aria-hidden="true"
+              style={{ left: indicator.left, width: indicator.width }}
+            />
           </nav>
           <div className="header-actions">
             {shop ? (
