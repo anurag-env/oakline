@@ -3,16 +3,19 @@ import { ObjectId } from 'mongodb';
 import { isAdmin, limited } from '../../../lib/auth.js';
 import { db } from '../../../lib/db.js';
 import { createOrder, OrderError } from '../../../lib/orders.js';
+import { readJsonBody, HttpError } from '../../../lib/http.js';
 export const dynamic = 'force-dynamic';
 const bad = (error, status=400) => NextResponse.json({ error }, { status });
 export async function POST(req) {
   if (limited(req, 'order', 20)) return bad('Too many requests. Try again later.', 429);
-  const b = await req.json().catch(() => ({}));
+  let b;
+  try { b = await readJsonBody(req); }
+  catch (e) { return bad(e.message, e.status || 400); }
   if (b.website) return NextResponse.json({ ok:true }); // spam trap
   try {
     return NextResponse.json(await createOrder(b));
   } catch (e) {
-    if (e instanceof OrderError) return bad(e.message, e.status);
+    if (e instanceof OrderError || e instanceof HttpError) return bad(e.message, e.status);
     console.error('Order request failed:', e.message);
     return bad('We could not save this right now. Please call us.', 503);
   }

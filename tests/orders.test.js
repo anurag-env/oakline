@@ -119,3 +119,100 @@ test('strict content read fails closed when the database is not configured', asy
     process.env.MONGODB_URI = savedUri;
   }
 });
+
+async function insertSeedContent() {
+  await db.collection('content').insertOne({ _id: 'main', ...seed() });
+}
+
+const validOrder = () => ({
+  type: 'order',
+  name: 'Test Buyer',
+  phone: '+91 98765 43210',
+  address: '1 Test Street',
+  lines: [{ id: 'i1', qty: 1 }],
+});
+
+test('duplicate item IDs are merged and quantities capped at 99', async () => {
+  await insertSeedContent();
+  const r = await createOrder({
+    ...validOrder(),
+    lines: [{ id: 'i1', qty: 60 }, { id: 'i1', qty: 60 }, { id: 'i2', qty: 150 }],
+  });
+  assert.equal(r.ok, true);
+  const saved = await db.collection('orders').findOne({});
+  assert.equal(saved.lines.length, 2);
+  assert.deepEqual(saved.lines.map(l => [l.id, l.qty]), [['i1', 99], ['i2', 99]]);
+  assert.equal(saved.total, 99 * seed().items[0].price + 99 * seed().items[1].price);
+});
+
+test('rejects invalid order fields with 400', async () => {
+  await insertSeedContent();
+  const cases = [
+    [{ name: '' }, 'name'],
+    [{ name: 'a'.repeat(81) }, 'too long'],
+    [{ phone: '12345' }, 'phone'],
+    [{ phone: 'abcdefghij' }, 'phone'],
+    [{ email: 'not-an-email' }, 'email'],
+    [{ address: '' }, 'address'],
+    [{ date: '2026-02-30' }, 'date'],
+    [{ date: 'tomorrow' }, 'date'],
+    [{ message: 'x'.repeat(1001) }, 'message'],
+    [{ type: 'admin' }, 'type'],
+  ];
+  for (const [override, phrase] of cases) {
+    await assert.rejects(
+      createOrder({ ...validOrder(), ...override }),
+      e => e instanceof OrderError && e.status === 400 && e.message.toLowerCase().includes(phrase),
+      JSON.stringify(override),
+    );
+  }
+});
+
+test('rejects invalid lines with 400 instead of silently dropping them', async () => {
+  await insertSeedContent();
+  const cases = [
+    [{ lines: undefined }, 'at least one'],
+    [{ lines: [] }, 'at least one'],
+    [{ lines: 'i1' }, 'at least one'],
+    [{ lines: [{ id: 'missing', qty: 1 }] }, 'no longer available'],
+    [{ lines: [{ id: '', qty: 1 }] }, 'invalid item'],
+    [{ lines: [{ id: 123, qty: 1 }] }, 'invalid item'],
+    [{ lines: [{ id: 'i1', qty: 0 }] }, 'quantity'],
+    [{ lines: [{ id: 'i1', qty: -1 }] }, 'quantity'],
+    [{ lines: [{ id: 'i1', qty: 1.5 }] }, 'quantity'],
+    [{ lines: [{ id: 'i1', qty: '2' }] }, 'quantity'],
+    [{ lines: Array.from({ length: 51 }, () => ({ id: 'i1', qty: 1 })) }, 'too many'],
+  ];
+  for (const [override, phrase] of cases) {
+    await assert.rejects(
+      createOrder({ ...validOrder(), ...override }),
+      e => e instanceof OrderError && e.status === 400 && e.message.toLowerCase().includes(phrase),
+      JSON.stringify(override),
+    );
+  }
+  assert.equal(await db.collection('orders').countDocuments(), 0);
+});
+
+test('valid enquiry is stored without lines or address requirement', async () => {
+  const r = await createOrder({
+    type: 'enquiry',
+    name: 'Test Enquirer',
+    phone: '9876543210',
+    email: 'test@example.com',
+    date: '2026-12-31',
+    message: 'Do you deliver on weekends?',
+  });
+  assert.equal(r.ok, true);
+  const saved = await db.collection('orders').findOne({});
+  assert.equal(saved.type, 'enquiry');
+  assert.equal(saved.name, 'Test Enquirer');
+  assert.equal(saved.email, 'test@example.com');
+  assert.equal(saved.date, '2026-12-31');
+  assert.equal(saved.lines, undefined);
+});
+
+test('enquiry rejects invalid date and email', async () => {
+  const base = { type: 'enquiry', name: 'Test Enquirer', phone: '9876543210' };
+  await assert.rejects(createOrder({ ...base, date: '31-12-2026' }), e => e instanceof OrderError && e.status === 400);
+  await assert.rejects(createOrder({ ...base, email: 'bad@' }), e => e instanceof OrderError && e.status === 400);
+});
