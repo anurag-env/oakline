@@ -1,22 +1,90 @@
-# Changes
+# Oakline Atelier — UI/UX audit, plan and changes
 
-## 1. Server-side price calculation & fail-closed admin content
-- `lib/db.js`: added `getContentStrict()` which throws on missing/unreachable database instead of falling back to `seed()`. Added safe defaults when a stored content document is partial (arrays/objects missing).
-- `app/api/orders/route.js`: order pricing now reads the catalogue through `getContentStrict()`; if the catalogue cannot be read or has an invalid/negative price, the order is rejected (503 / invalid line dropped) instead of pricing from starter content. Prices/totals are always computed server-side as finite non-negative numbers.
-- `app/api/content/route.js`: admin `GET` now fails closed (503) when the database is unconfigured or the content read fails, so the admin UI can no longer load starter `seed()` content and save it over real data. Admin `PUT` requires a configured database, checks write acknowledgement, and returns a generic 503 on failure.
-- `tests/orders.test.js`: order creation integration tests against a separate test database (`<MONGODB_DB>_test`, refuses live DB name), verifying server-side pricing/total, fail-closed behaviour, and that a reachable DB with no content document still uses seed content for admin setup and ordering.
-- `package.json`: added `npm test` (`node --test tests/*.test.js`).
+## 1. Audit (before changes)
 
-## 2. Strict input validation for orders and enquiries
-- `lib/http.js`: added `readJsonBody()` — enforces `Content-Type: application/json` (415), checks `Content-Length` and streams with a 32 KB byte cap before parsing (413), rejects empty/malformed/non-object JSON (400).
-- `lib/orders.js`: strict validation for `type`, `name` (required, max 80, no control chars), `phone` (required, 7–15 digits, allowed separators/+, max 20), optional `email` (format, max 120), `date` (optional valid `YYYY-MM-DD`), `message` (max 1000, multiline chars allowed), and `address` (required for orders, max 400). Invalid lines now return 400 instead of being silently dropped; unknown items return 400; duplicate item IDs are merged and quantities capped at 99; non-integer/zero/negative/non-numeric quantities and >50 raw lines are rejected.
-- `app/api/orders/route.js`: uses `readJsonBody()` before parsing, handles `HttpError`/`OrderError` responses with clear form-safe messages.
-- `tests/orders.test.js`: added valid/invalid order and enquiry tests, duplicate merge/cap test, and line rejection tests.
-- `tests/http.test.js`: tests valid JSON/charset, wrong/missing Content-Type, malformed/non-object bodies, and oversized bodies (header + stream).
+**Stack found:** Next.js 16.5.3 (App Router, Turbopack), React 19.3.1, plain JavaScript, one handwritten global stylesheet (`app/globals.css`), MongoDB Atlas content via `lib/db.js`, all public routes rendered by `app/[[...path]]/page.jsx` → `Client.jsx` → `components/Site.jsx`, admin panel in `components/Admin.jsx` with JSON API routes under `app/api/`. Fonts loaded from Google Fonts (`lib/fonts.js`). Cart stored in `localStorage`. Images stored in MongoDB (`/api/img/[id]`) with inline SVG placeholders from `components/Art.jsx` when no upload exists.
 
-## 3. Reliable order storage
-- `lib/db.js`: added idempotent `ensureOrderIndexes()` creating `orders_at_idx` (`{ at: -1 }`) and `orders_status_at_idx` (`{ status: 1, at: -1 }`), cached per database.
-- `lib/orders.js`: order creation ensures indexes and verifies `acknowledged` + `insertedId`; added `updateOrderStatus()` with strict 24-hex id and status whitelist validation (400), verified update acknowledgement, 404 when `matchedCount === 0`, generic 503 on write failure; added `listOrders()` using the indexes.
-- `app/api/orders/route.js`: GET/PATCH use the new storage helpers; PATCH reads JSON with Content-Type/4 KB limit, returns 400/404/503 appropriately.
-- `app/api/upload/route.js`: checks image insert acknowledgement and `insertedId` before reporting success.
-- `tests/orders.test.js`: added index idempotency, PATCH id/status/missing/update tests, and listing order test.
+**Pages checked at 360, 768 and 1440 px:** `/`, `/list`, `/item/i1`, `/about`, `/contact`, `/cart` (acts as checkout), plus `/admin` and unknown paths.
+
+| # | Severity | File | Problem found |
+|---|----------|------|---------------|
+| 1 | High | `components/Site.jsx` (old quote hero) | Stray closing quote `”` after "Oakline Atelier · Solid wood furniture" (`.mark` span). Hero subtitle was concatenated inside the `<h1>` with the title, so the heading read as two sentences. |
+| 2 | High | `components/Site.jsx` (old contact page) | Public contact page printed **"Add in admin panel"** in place of empty phone/email/address values. |
+| 3 | High | `components/Site.jsx`, `app/globals.css` | Mobile had both a hamburger overlay and a bottom nav. The overlay stayed open when tapping the current page, ignored Escape, did not lock scroll/trap focus, and the fixed bottom nav overlapped it. |
+| 4 | High | `components/Site.jsx` (old `Form`) | Inputs used placeholders instead of labels; validation relied on browser bubbles plus one vague server error; no `aria-invalid` / `aria-describedby`; no focus-to-first-error. |
+| 5 | High | `components/Site.jsx`, `lib/slots.js`, `components/Art.jsx` | No real product/gallery photos uploaded (only the same chair illustration repeated), generic alt text (`Main hero`, `Gallery 1`), and uploaded item images (portrait 1200×1500 per admin guide) were forced into a 4:3 landscape card crop. |
+| 6 | High | `app/` | No custom `not-found` or `error` boundary; unknown routes showed Next's unstyled default 404. |
+| 7 | Medium | `app/globals.css`, `components/Site.jsx` | Hero image sat in a 16:10 stage while the admin guide requested a 1200×1500 portrait hero — an uploaded hero photo would overflow/mismatch. |
+| 8 | Medium | `components/Site.jsx`, `app/globals.css` | `cards: "stack"` overlay covered ~60% of the product image on mobile and the overlay body was 153 px over a 246 px card. |
+| 9 | Medium | `components/Site.jsx` | Empty cart still rendered the whole delivery form with a disabled submit button. After a successful order the cart cleared and the success message could disappear immediately. |
+| 10 | Medium | `components/Site.jsx` | Cart had no per-line total, no remove action, qty buttons labelled only "Less/More" (repeated per item), and product "Add +" buttons had no accessible name. |
+| 11 | Medium | `components/Site.jsx` | Nav had no `aria-current`; "Shop" was never marked active on `/item/...`; no skip link. |
+| 12 | Medium | `components/Site.jsx` | About page jumped from `<h1>` to `<h3>` for the three value tiles; item page FAQ had no heading; mobile nav used glyph characters (`⌂ ▦ ◍ ✆`) that screen readers announce. |
+| 13 | Medium | `app/layout.jsx`, `app/[[...path]]/page.jsx` | Every route shared one title/description; no favicon; admin was indexable. |
+| 14 | Medium | `components/Site.jsx` | No route loading feedback; no error state; upload/order/save errors only in small text. |
+| 15 | Medium | `app/globals.css` | Colours, radii, spacing and shadows were hard-coded; duplicate rules (`.site a` twice, `.img` twice); dozens of unused template variants shipped in CSS (~85 very long lines); no design tokens. |
+| 16 | Medium | whole app | No smooth scrolling; `html{scroll-behavior:smooth}` globally; `window.scrollTo(0,0)` on every route change ignored reduced-motion preferences. |
+| 17 | Medium | `components/Site.jsx`, `components/Art.jsx` | Raw `<img>` tags with no lazy loading, no `fetchPriority`, no width/height or reserved aspect ratio on placeholders; no image optimisation. |
+| 18 | Low | `lib/slots.js` | Admin offered a **Wide banner** upload slot that is never rendered anywhere on this site. |
+| 19 | Low | `app/globals.css` | Footer links were ~22 px tall, logo link 21 px tall; tap targets under 24 px. |
+| 20 | Low | `components/Admin.jsx` | Admin password input had only a placeholder; admin UI uses separate hard-coded greys (kept functional, visual refresh out of scope). |
+| 21 | Low (backend) | `lib/auth.js`, `app/api/orders/route.js` | In-memory rate-limit `Map` never prunes keys; order API does not validate email format/address length beyond truncation; no alt/width/height metadata stored with uploaded images. |
+
+### Plan
+
+1. **Design tokens** in `app/globals.css`: colour (off-white `#fbf8f4`, surface white, deep brown ink `#1f1a14`, muted `#6b6259`, one accent `#8a4b1f` + deeper hover `#6e3a17`, 4 tints, semantic `--on` computed from accent), type scale (`--text-xs` … `--text-display`; Marcellus display / Manrope body), spacing, radius, shadow, motion, max width. Banner-accessible contrast verified for all combinations used (muted/bg 5.64, accent/bg 6.38, white/accent 6.76, danger/white 7.51, ink/tint 13+).
+2. **Reusable components** in `components/ui/`: `Button`, `ProductCard`, `Section`, `Field` (Input), `Media`, `Header`, `Footer`, `AppLink`; plus `OrderForm` and `SmoothScroll`. Rewrite `Site.jsx` on top of them for the active design (quote hero, stack look, minimal nav, sections as configured) instead of duplicated inline variants.
+3. **UX fixes:** hero restructure (eyebrow → h1 → lead → single primary CTA + secondary), fixed-ratio image frames, complete card hover/focus states, toast + cart badge feedback, explicit empty/loading/error states, labelled forms with inline validation, accessible native `<details>` FAQ accordion, single mobile bottom nav + header cart with badge, skip link, focus management.
+4. **Lenis** (`lenis` 1.3.32, the only new dependency; adds `lenis/react` + `lenis/dist/lenis.css`): initialised once in `components/SmoothScroll.jsx` at layout level, route change scrolls to top instantly, in-page anchors smooth-scroll and move focus, disabled completely when `prefers-reduced-motion: reduce`, CSS scroll-behaviour smooth removed.
+5. **Build + verify** after each step at 360/768/1440 px, keyboard/skip-link, cart/order/contact flows (with mocked network success so no test orders are written to Atlas).
+
+## 2. What changed
+
+### Design system and components
+- `app/globals.css`: rewritten around tokens (colour, type, spacing, radius, shadow, motion). Public site and admin styles separated; reduced-motion rules kept. Removed unused template hero/card variant CSS. Admin CSS preserved.
+- New components:
+  - `components/ui/Button.jsx` — primary/secondary, small, renders `<button>`, Next `<Link>` or external `<a>`.
+  - `components/ui/ProductCard.jsx` — fixed 4:3 media, category, name, price, Add/View, hover lift + shadow, visible focus.
+  - `components/ui/Section.jsx` — consistent section wrapper + heading/action row.
+  - `components/ui/Field.jsx` — labelled input/textarea/select with optional flag, `aria-invalid`, `aria-describedby` and inline error text.
+  - `components/ui/Media.jsx` — one fixed-ratio media slot; renders uploaded image (with alt, `loading="lazy"`, `decoding="async"`, hero eager/high priority) or built-in artwork.
+  - `components/ui/Header.jsx` — desktop nav with `aria-current`, cart button with count badge, mobile bottom nav with SVG icons + aria-label. **Hamburger removed** (single clear mobile nav purpose).
+  - `components/ui/Footer.jsx` — token-styled footer with accessible nav targets.
+  - `components/ui/AppLink.jsx` — Next `Link` for internal routes, plain anchors for external/protocol links.
+  - `components/OrderForm.jsx` — reusable order/contact/book form with inline validation, max lengths matching backend, busy/success/error states, honeypot field properly hidden.
+  - `components/SmoothScroll.jsx` — Lenis setup + route/anchor handling + reduced-motion opt-out.
+  - `components/RouteProgress.jsx` — slim top loading bar for client navigations (kept separate from `loading.jsx` so `notFound()` still returns HTTP 404).
+- `lib/format.js` — shared `money()` and `onColor()` helpers.
+
+### Page-level fixes
+- **Home hero:** removed stray `”`; heading now only the title; eyebrow tagline, lead sentence and two CTAs separated; hero image in a 4:3 arch frame with `HeroArt` fallback.
+- **Sections:** Best picks with 4-col desktop / 2-col tablet & mobile grid; Story split; Gallery 4:1 square grid (2×2 mobile); How it works steps; native `<details>` FAQ styled as accordion (custom +/− marker, 56 px summary rows, hover/focus).
+- **Shop (`/list`):** category chips with `aria-pressed`, live result count, empty-filter state with reset.
+- **Item (`/item/i1`):** sticky 4:3 media, category/name/price/description, labelled Add to cart/Go to cart, FAQ with heading, related products grid.
+- **Cart/checkout (`/cart`):** proper empty state; line items with thumbnail, unit price, line total, labelled qty stepper and Remove; sticky order summary with total + pay-on-delivery note (existing copy); explicit success panel after ordering; form hidden when empty.
+- **About:** story split, highlights as `<h2>` cards (no heading skip), Gallery reused.
+- **Contact:** empty phone/email/address rows are no longer rendered (no more "Add in admin panel"); `<dl>` contact list; WhatsApp only when configured; labelled form; FAQ.
+- **404 / error:** `app/not-found.jsx` styled with header/footer, `app/error.jsx` with retry + home, proper HTTP 404 still verified (`/nope` → 404).
+- **SEO/meta:** per-route `generateMetadata` (home, Shop, item name/description, About, Contact, Cart, Book, not-found `noindex`); admin layout `title: "Admin"` + `noindex`; `app/icon.svg` favicon; Google Fonts preconnect; `theme-color`.
+- **Images/alt:** every `<img>` has alt (`item.name`, `About {name}`, `Gallery photo N`, hero tagline/name); placeholders are labelled `role="img"` illustrations; fixed aspect ratios prevent layout shift. `lib/slots.js` dimensions now match rendered ratios (hero 1600×1200, items 1200×900, about 1600×1200, gallery 1200×1200); removed unused "Wide banner" slot.
+- **A11y:** skip link (first Tab stop, instantly visible, focuses `<main>` + scrolls top); `aria-current` on nav/cart; labelled qty/cart buttons; toast always mounted `role="status" aria-live="polite"`; decorative SVG icons `aria-hidden`; focus moves to `<main>` on route change only (not initial load); all interactive targets ≥ 24 px (logo 44 px, footer links 44 px).
+- **Lenis:** route changes resolve at top (`immediate`), anchor clicks smooth-scroll with focus transfer, reduced-motion users get native scrolling with no Lenis instance (`html` class verified empty under emulated `prefers-reduced-motion: reduce`).
+- **Forms:** validation messages: empty required name/phone/address, phone pattern identical to server (`^[+\d][\d\s-]{6,}$`), optional email format checked; first invalid field focused; errors cleared on edit; server errors shown in `role="alert"`; success panels confirmed.
+
+### Dependency added
+- `lenis@1.3.32` (`package.json`, `package-lock.json`): requested smooth-scroll library; no other libraries added. Built-in browser APIs used for everything else.
+
+## 3. Verification performed
+- `npm run build` passes after each step (final: compiled clean, 6 static/route entries, 0 errors).
+- Headless Chrome checks at **360, 768, 1440 px** on `/`, `/list`, `/item/i1`, `/about`, `/contact`, `/cart`, `/nope`: no horizontal overflow, no clipped text, no console errors/warnings; headings in order; no sub-24 px targets.
+- Grid check: 4 columns at 1440, 2 at 768, 2 at 360; cart layout 1 column ≤900 px, 2 columns desktop; cart with 2 items has no overflow.
+- Interactions: add to cart updates toast (`"Low Lounge Chair added to cart"`), header count/aria-label and `localStorage`; mobile nav active state; empty-cart validation (3 inline errors + focus to first); invalid phone/email messages; mocked successful order clears cart and shows success; contact success; FAQ `<details>` toggles; skip link visible on first Tab and focuses main; Lenis route reset `scrollY = 0`; reduced-motion removes Lenis.
+- 404 statuses verified: `/nope` → 404, `/item/zzz` → 404, `/book` on shop → 404.
+
+## 4. Still needs backend / content work
+- **Real content and photos:** upload actual product, hero, about and gallery photos via `/admin` (currently the site correctly shows built-in placeholder illustrations). Real contact details (phone/email/address/WhatsApp) also still need to be entered in `/admin` — until then those rows are hidden from customers.
+- **Image pipeline:** `/api/img/[id]` serves the original upload (up to 4 MB) directly; no resized variants, thumbnails, WebP/AVIF conversion, or `srcset`. Add server-side resizing/CDN and return `width`/`height` metadata to eliminate any remaining overhead.
+- **Image alt editor:** alt text is currently derived from product name / section name. Add per-image alt text (and caption) fields in the content schema (`lib/content.js` clean + admin Images tab) if editors need custom alt.
+- **Order API hardening:** validate email syntax server-side, consider stricter rate-limit storage (the in-memory `Map` in `lib/auth.js` grows unbounded in a long-running process), and add spam/abuse handling beyond the honeypot if traffic grows.
+- **Policies/payments (pre-existing README caveats):** no privacy/terms pages and no online payment gateway (pay on delivery only) — out of scope for UI work, still to add before real customers.
+- **Admin panel visual pass:** admin remains functional and on its own compact style; it was not migrated to the public design tokens beyond keeping it working.
